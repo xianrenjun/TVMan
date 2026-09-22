@@ -1,0 +1,23 @@
+{
+    "appid": "ttebda9d6775a257e907",
+    "projectname": "Toilet Fight: Police vs Zombie",
+    "unity": {
+        "build": {
+            "webgl": "C:\\Users\\Admin\\Desktop\\TVMan\\Build\\webgl_package-20260921_173652.zip",
+            "native": {
+                "il2cpp": "",
+                "apk": "",
+                "fullApk": ""
+            },
+            "instantGame": ""
+        },
+        "publishType": "2",
+        "starkSdkVersion": "Without StarkSDK",
+        "unityToolsVersion": null,
+        "unityEngineVersion": "2022.3.14f1",
+        "arch": "both"
+    },
+    "setting": {
+        "urlCheck": true
+    }
+}

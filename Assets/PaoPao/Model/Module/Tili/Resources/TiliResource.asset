@@ -1,0 +1,17 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5e1fc9f51bb0d264eb8f8869883eff2b, type: 3}
+  m_Name: TiliResource
+  m_EditorClassIdentifier: 
+  tiliPanel: {fileID: 0}
+  TiliMessageBoxPanel: {fileID: 2493176495187546063, guid: 1f0b22d1e9083bc4cb0efa8e9b16920f,
+    type: 3}

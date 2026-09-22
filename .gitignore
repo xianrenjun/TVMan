@@ -1,0 +1,15 @@
+/csj
+/csjmi
+/csjmigromore
+/Library
+/Logs
+/obj
+/Output
+.vs
+*.csproj
+*.sln
+/kuaishou
+/AssetBundles
+/Build
+*.csv
+.vsconfig
