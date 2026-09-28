@@ -9,7 +9,7 @@ namespace PaoPao
 
         public enum AppId
         {
-            ttebda9d6775a257e907,//滚球跑酷-KK李*晶
+            tt6fbe1903f1c6a6de07,//医院保卫战-KK澎*
             tt949fe2220b850d9a07,//
         }
 
@@ -17,7 +17,7 @@ namespace PaoPao
 
 
 
-        public AppId appId = AppId.ttebda9d6775a257e907;
+        public AppId appId = AppId.tt6fbe1903f1c6a6de07;
 
 
         public string gameName = "";
@@ -66,9 +66,9 @@ namespace PaoPao
         {
             get
             {
-                if (appId == AppId.ttebda9d6775a257e907)
+                if (appId == AppId.tt6fbe1903f1c6a6de07)
                 {
-                    return "滚球跑酷";
+                    return "医院保卫战";
                 }
                 else if (appId == AppId.tt949fe2220b850d9a07)
                 {
@@ -84,9 +84,9 @@ namespace PaoPao
         {
             get
             {
-                if (appId == AppId.ttebda9d6775a257e907)
+                if (appId == AppId.tt6fbe1903f1c6a6de07)
                 {
-                    return "jo3hiek8p4d8c9b1e9";
+                    return "9edf59b7847a2smi1g";
                 }
                 else if (appId == AppId.tt949fe2220b850d9a07)
                 {
@@ -100,9 +100,9 @@ namespace PaoPao
         {
             get
             {
-                if (appId == AppId.ttebda9d6775a257e907)
+                if (appId == AppId.tt6fbe1903f1c6a6de07)
                 {
-                    return "3k5j97nc229eaa70de";
+                    return "b5jhcc9h66a627dh7g";
                 }
                 else if (appId == AppId.tt949fe2220b850d9a07)
                 {

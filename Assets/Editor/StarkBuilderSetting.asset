@@ -48,10 +48,10 @@ MonoBehaviour:
   NativeWhiteListRegex:
   - com.bytedance.starksdk
   - _Backup~
-  _appId: ttebda9d6775a257e907
+  _appId: tt6fbe1903f1c6a6de07
   version: 
   autoVersion: 0
-  _webglPackagePath: C:\Users\Admin\Desktop\TVMan\Build\webgl_package-20260921_173652.zip
+  _webglPackagePath: E:\TVMan\Build\webgl_package-20260926_160836.zip
   _orientation: 0
   _iOSPerformancePlus: 0
   _menuButtonStyle: 0
