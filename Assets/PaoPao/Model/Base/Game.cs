@@ -12,7 +12,19 @@ namespace PaoPao
 
     public class Game : Entity
     {
+        public void ShareDouyin()
+        {
+#if UNITY_EDITOR
+            Debug.Log("抖音分享请在抖音真机中测试");
+#else
+            var data = new JsonData { ["title"] = "这条球路，你能接通吗", ["desc"] = "滑动木块，帮小球找到出口！" };
+            string templateId = AppSetting.Instance.ShareTemplateId;
+            if (!string.IsNullOrWhiteSpace(templateId)) data["templateId"] = templateId;
+            TTSDK.TT.ShareAppMessage(data, null, null, null);
+#endif
+        }
         public const string GameSound = "GameSound";
+        public const string VersionAd = "VersionAd";
 
         static Game scene = null;
         public static Game Scene
@@ -45,6 +57,7 @@ namespace PaoPao
 
         TTSDK.TTRewardedVideoAd ad1;
         TTSDK.TTInterstitialAd interstitialAd; // 添加插屏广告实例
+        public bool AdVip = false;
 
         ResourcesComponent resourcesComponent;
         private void Awake()
@@ -69,19 +82,54 @@ namespace PaoPao
 
         public TTSDK.ContainerEnv env;
         public string OpenId { get; private set; }
+        /// <summary>
+        /// 启动参数中的巨量 clickid，由 Login() 初始化，供后续回传使用。
+        /// </summary>
+        public string ClickId { get; private set; }
+        private bool launchParametersRead;
+        private UniTaskCompletionSource<bool> login2Pending;
+        private bool createStarted;
+
+        private void CacheLaunchParameters()
+        {
+            if (launchParametersRead) return;
+            var options = TTSDK.TT.GetLaunchOptionsSync();
+            ClickId = options.Query != null && options.Query.TryGetValue("clickid", out var id)
+                ? id : string.Empty;
+            launchParametersRead = true;
+        }
         public string SVip { get; private set; }
         public void CreateSVip()
         {
-            // 获取appId
-            string appId = AppSetting.Instance.appId.ToString();
+            Game.SetInt(Game.VersionAd, 1);
 
-            // 构建URL，添加appId参数
-            string url = $"{AppSetting.Instance.statisticsAPI}/miniGameSecretOpenId?appId={appId}&openId={OpenId}";
-            UnityWebRequest.Get(url).SendWebRequest();
-            SVip = OpenId;
+            // 获取appId
+            //string appId = AppSetting.Instance.appId.ToString();
+
+            //// 构建URL，添加appId参数
+            //string url = $"{AppSetting.Instance.statisticsAPI}/miniGameSecretOpenId?appId={appId}&openId={OpenId}";
+            //SendSVipRequest(url).Forget();
+            //SVip = OpenId;
+        }
+
+        private async UniTask SendSVipRequest(string url)
+        {
+            try
+            {
+                using (var request = UnityWebRequest.Get(url))
+                {
+                    await request.SendWebRequest();
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"设置 SVip 请求失败: {ex.Message}");
+            }
         }
         public async UniTask Create()
         {
+            if (createStarted) return;
+            createStarted = true;
             try
             {
                 TTSDK.TT.InitSDK((code, env) =>
@@ -121,41 +169,9 @@ namespace PaoPao
                     await resourcesComponent.InitManifest();
                 }
 
-                string videoAdId = AppSetting.Instance.RewardedVideoAdId;
-                var param = new TTSDK.CreateRewardedVideoAdParam { AdUnitId = videoAdId };
-                ad1 = TTSDK.TT.CreateRewardedVideoAd(param);
-                ad1.OnClose += (ended, count) =>
-                {
-
-                    Debug.Log($"激励视频关闭 ended: {ended}, count: {count}");
-
-                    if (ended)
-                    {
-                        SendWatchAdStatistics(false).Forget();
-                        complete?.Invoke();
-                    }
-                    else
-                    {
-                        SendWatchAdStatistics(false, true).Forget();
-                        fail?.Invoke();
-                    }
-                };
-                ad1.OnError += (errorCode, errorMessage) =>
-                {
-                    SendWatchAdStatistics(false, false, true).Forget();
-                    Debug.Log($"激励视频错误 errorCode: {errorCode}");
-                    //https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/api/ads/rewarded-video-ad/rewarded-video-ad-on-error#c4bb4064
-                    //内部错误
-                    if (env.m_HostEnum == TTSDK.HostEnum.Toutiao || env.m_HostEnum == TTSDK.HostEnum.ToutiaoLite)
-                    {
-                        complete?.Invoke();
-                    }
-                    else
-                    {
-                        fail.Invoke();
-                    }
-                };
-                Login().Forget();
+                FetchAdConfig().Forget();
+                // Login().Forget();
+                Login2().Forget();
                 lastInterstitialAdTime = Time.unscaledTime;
 
                 //IsFeedSubscribe = await CheckFeedSubscribeStatus();
@@ -190,6 +206,118 @@ namespace PaoPao
             {
                 Debug.Log($"completed!");
             });
+        }
+
+        /// <summary>
+        /// 向巨量引擎回传转化事件。
+        /// 该方法不会自动调用，由业务代码在合适的时机手动调用。
+        /// 示例：Game.Scene.ReportGdtEvent("game_addiction").Forget();
+        /// </summary>
+        private const string FullStarRankZone = "full_stars";
+
+        public async UniTask ShowDouyinLeaderboard(int highestLevel)
+        {
+            await initSdkCompletionSource.Task;
+            if (!await Login2()) return;
+            if (highestLevel > 0)
+            {
+                var done = new UniTaskCompletionSource();
+                TTSDK.TT.SetImRankData(new JsonData
+                {
+                    ["dataType"] = 0,
+                    ["value"] = highestLevel.ToString(),
+                    ["priority"] = 0,
+                    ["zoneId"] = FullStarRankZone
+                }, (ok, message) => { if (!ok) Log.Error(message); done.TrySetResult(); });
+                await done.Task;
+            }
+            TTSDK.TT.GetImRankList(new JsonData
+            {
+                ["dataType"] = 0,
+                ["rankType"] = "all",
+                ["relationType"] = "default",
+                ["suffix"] = "关",
+                ["rankTitle"] = "满星通过",
+                ["zoneId"] = FullStarRankZone
+            }, (ok, message) => { if (!ok) Log.Error(message); });
+        }
+
+        public async UniTask UploadHighestFullStarLevel(int highestLevel)
+        {
+            await initSdkCompletionSource.Task;
+            if (highestLevel <= 0 || !await Login2()) return;
+            TTSDK.TT.SetImRankData(new JsonData
+            {
+                ["dataType"] = 0,
+                ["value"] = highestLevel.ToString(),
+                ["priority"] = 0,
+                ["zoneId"] = FullStarRankZone
+            }, (ok, message) => { if (!ok) Log.Error(message); });
+        }
+
+        public async UniTask ReportGdtEvent(string eventType)
+        {
+            if (string.IsNullOrWhiteSpace(eventType))
+            {
+                Log.Error("巨量回传跳过：事件类型不能为空");
+                return;
+            }
+            try
+            {
+                if (string.IsNullOrEmpty(ClickId))
+                {
+                    Log.Debug("巨量回传跳过：未获取到 clickid");
+                    return;
+                }
+
+                var payload = new JObject
+                {
+                    ["event_type"] = eventType,
+                    ["context"] = new JObject
+                    {
+                        ["ad"] = new JObject
+                        {
+                            ["callback"] = ClickId
+                        }
+                    },
+                    ["timestamp"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                };
+
+                using (var request = new UnityWebRequest(
+                    "https://analytics.oceanengine.com/api/v2/conversion", "POST"))
+                {
+                    byte[] body = System.Text.Encoding.UTF8.GetBytes(payload.ToString(Formatting.None));
+                    request.uploadHandler = new UploadHandlerRaw(body);
+                    request.downloadHandler = new DownloadHandlerBuffer();
+                    request.SetRequestHeader("Content-Type", "application/json");
+
+                    try
+                    {
+                        await request.SendWebRequest();
+                    }
+                    finally
+                    {
+                        if (eventType == GameAddictionEvent)
+                        {
+                            Debug.Log($"[巨量关键行为] event_type={eventType}, HTTP={request.responseCode}, " +
+                                $"result={request.result}, body={request.downloadHandler.text}, error={request.error}");
+                        }
+                    }
+
+                    if (request.result == UnityWebRequest.Result.Success)
+                    {
+                        Log.Debug($"巨量回传成功：eventType={eventType}，响应={request.downloadHandler.text}");
+                    }
+                    else
+                    {
+                        Log.Error($"巨量回传失败：eventType={eventType}，错误={request.error}");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"巨量回传异常：{ex.Message}");
+            }
         }
 
         /// <summary>
@@ -323,7 +451,7 @@ namespace PaoPao
             try
             {
                 string code = await GetCode();
-                string clickid = "";
+                ClickId = string.Empty;
                 TTSDK.LaunchOption launchOption = TTSDK.TT.GetLaunchOptionsSync();
                 if (launchOption.Query != null)
                 {
@@ -332,7 +460,7 @@ namespace PaoPao
                     {
                         if (kv.Key == "clickid")
                         {
-                            clickid = kv.Value;
+                            ClickId = kv.Value;
                             break;
                         }
                     }
@@ -340,7 +468,7 @@ namespace PaoPao
 
                 // 获取appId
                 string appId = AppSetting.Instance.appId.ToString();
-                string url = $"{AppSetting.Instance.statisticsAPI}/miniGameLogin?appId={appId}&clickid={clickid}&platform=BYTEDANCE_GAME&code={code}&host={env.m_HostEnum}";
+                string url = $"{AppSetting.Instance.statisticsAPI}/miniGameLogin?appId={appId}&clickid={ClickId}&platform=BYTEDANCE_GAME&code={code}&host={env.m_HostEnum}";
                 using (UnityWebRequest request = UnityWebRequest.Get(url))
                 {
                     // 发送请求并等待响应
@@ -357,6 +485,7 @@ namespace PaoPao
                         {
                             OpenId = (string)result["data"]["openId"];
                             SVip = result["data"]["svip"]?.ToString();
+                            ReportGdtEvent("active").Forget();
                             return true;
                         }
                     }
@@ -373,12 +502,291 @@ namespace PaoPao
             return false;
         }
 
+        /// <summary>
+        /// 使用新的 OpenID 接口登录，保留原 Login() 不变。
+        /// </summary>
+        public async UniTask<bool> Login2()
+        {
+            if (login2Pending != null) return await login2Pending.Task;
+            var pending = new UniTaskCompletionSource<bool>();
+            login2Pending = pending;
+            bool success = false;
+            try
+            {
+                string code = await GetCode();
+
+                // 读取并保存启动参数中的 clickid
+                CacheLaunchParameters();
+
+                string appId = AppSetting.Instance.appId.ToString();
+                var requestBody = new JObject
+                {
+                    ["appid"] = appId,
+                    ["code"] = code
+                };
+
+                using (UnityWebRequest request = new UnityWebRequest(
+                    $"{AppSetting.Instance.statisticsAPI.TrimEnd('/')}/api/mini/openid", "POST"))
+                {
+                    byte[] body = System.Text.Encoding.UTF8.GetBytes(requestBody.ToString(Formatting.None));
+                    request.uploadHandler = new UploadHandlerRaw(body);
+                    request.downloadHandler = new DownloadHandlerBuffer();
+                    request.SetRequestHeader("Content-Type", "application/json");
+
+                    await request.SendWebRequest();
+
+                    if (request.result != UnityWebRequest.Result.Success)
+                    {
+                        Log.Error($"Login2 请求失败: {request.error}");
+                        return false;
+                    }
+
+                    string responseText = request.downloadHandler.text;
+                    Log.Debug("Login2 响应", responseText);
+                    JObject result = JsonConvert.DeserializeObject<JObject>(responseText);
+                    string openId = result?["openid"]?.ToString();
+
+                    if (string.IsNullOrEmpty(openId))
+                    {
+                        Log.Error("Login2 失败：响应中未找到 openid");
+                        return false;
+                    }
+
+                    OpenId = openId;
+                    SVip = OpenId;
+                    success = true;
+                    ReportGdtEvent("active").Forget();
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"Login2 失败: {ex.Message}");
+                return false;
+            }
+            finally
+            {
+                login2Pending = null;
+                pending.TrySetResult(success);
+            }
+        }
+
+
+        private string rewardedId;
+        private string remoteRewardedId;
+        private string remoteInterstitialId;
+        private string currentInterstitialId;
+        private bool interstitialLoaded;
+        private bool showInterstitialWhenLoaded;
+        private int visibleAdTestPanels;
+
+        public void SetAdTestPanelVisible(bool visible)
+        {
+            if (visible)
+            {
+                visibleAdTestPanels++;
+                showInterstitialWhenLoaded = false;
+            }
+            else if (visibleAdTestPanels > 0)
+            {
+                visibleAdTestPanels--;
+            }
+        }
+
+        private void InitRewardedAd(string videoAdId)
+        {
+            if (string.IsNullOrWhiteSpace(videoAdId)) return;
+            if (ad1 != null && rewardedId == videoAdId) return;
+            ad1?.Destroy();
+            rewardedId = videoAdId;
+            var param = new TTSDK.CreateRewardedVideoAdParam { AdUnitId = videoAdId };
+            ad1 = TTSDK.TT.CreateRewardedVideoAd(param);
+            ad1.OnClose += (ended, count) =>
+            {
+
+                Debug.Log($"激励视频关闭 ended: {ended}, count: {count}");
+
+                if (ended)
+                {
+                    RecordRewardedAdCompletion();
+                    Game.Scene.ReportGdtEvent("lt_roi").Forget();
+                    SendWatchAdStatistics(false).Forget();
+                    complete?.Invoke();
+                }
+                else
+                {
+                    SendWatchAdStatistics(false, true).Forget();
+                    fail?.Invoke();
+                }
+            };
+            ad1.OnError += (errorCode, errorMessage) =>
+            {
+                SendWatchAdStatistics(false, false, true).Forget();
+                Debug.Log($"激励视频错误 errorCode: {errorCode}");
+                //https://developer.open-douyin.com/docs/resource/zh-CN/mini-game/develop/api/ads/rewarded-video-ad/rewarded-video-ad-on-error#c4bb4064
+                //内部错误
+                if (!requireAdCompletion &&
+                    (env.m_HostEnum == TTSDK.HostEnum.Toutiao || env.m_HostEnum == TTSDK.HostEnum.ToutiaoLite))
+                {
+                    complete?.Invoke();
+                }
+                else
+                {
+                    fail?.Invoke();
+                }
+            };
+
+        }
+
+        private void InitInterstitialAd(string id)
+        {
+            if (string.IsNullOrWhiteSpace(id)) return;
+            if (interstitialAd != null && currentInterstitialId == id) return;
+            interstitialAd?.Destroy();
+            currentInterstitialId = id;
+            interstitialLoaded = false;
+            interstitialAd = TTSDK.TT.CreateInterstitialAd(
+                new TTSDK.CreateInterstitialAdParam { InterstitialAdId = id });
+            var instance = interstitialAd;
+            interstitialAd.OnLoad += () =>
+            {
+                if (interstitialAd != instance) return;
+                interstitialLoaded = true;
+                if (showInterstitialWhenLoaded)
+                {
+                    showInterstitialWhenLoaded = false;
+                    if (!AdVip && visibleAdTestPanels == 0)
+                        interstitialAd.Show();
+                }
+            };
+            interstitialAd.OnError += (code, message) =>
+            {
+                if (interstitialAd != instance) return;
+                interstitialLoaded = false;
+                showInterstitialWhenLoaded = false;
+                Log.Error($"插屏广告加载失败: {code} - {message}");
+            };
+        }
+
+        private async UniTask FetchAdConfig()
+        {
+            try
+            {
+                string appId = UnityWebRequest.EscapeURL(AppSetting.Instance.appId.ToString());
+                using (var request = UnityWebRequest.Get(
+                    $"{AppSetting.Instance.statisticsAPI.TrimEnd('/')}/api/mini/ad-config?appid={appId}"))
+                {
+                    request.timeout = 60;
+                    var operation = request.SendWebRequest();
+                    await UniTask.WaitUntil(() => operation.isDone);
+                    if (request.result != UnityWebRequest.Result.Success)
+                    {
+                        Log.Error($"广告配置请求失败，使用默认广告ID: HTTP {request.responseCode}, {request.error}");
+                        return;
+                    }
+                    var config = JObject.Parse(request.downloadHandler.text);
+                    remoteRewardedId = config["rewarded_video_ad_id"]?.ToString();
+                    remoteInterstitialId = config["interstitial_ad_id"]?.ToString();
+                    InitRewardedAd(string.IsNullOrEmpty(remoteRewardedId)
+                        ? AppSetting.Instance.RewardedVideoAdId : remoteRewardedId);
+                    InitInterstitialAd(string.IsNullOrEmpty(remoteInterstitialId)
+                        ? AppSetting.Instance.InterstitialAdId : remoteInterstitialId);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"广告配置请求失败或超时，使用默认广告ID: {ex.Message}");
+            }
+        }
+
         Action complete;
         Action fail;
-        public void ShowAd(Action _complete, Action _fail = null)
+        private const string AdCountDateKey = "AdCountDate";
+        private const string RewardedAdCountKey = "RewardedAdCount";
+        private const string RewardedAdCompletedCountKey = "RewardedAdCompletedCount";
+        private const string InterstitialAdCountKey = "InterstitialAdCount";
+        private const string GameAddictionEvent = "game_addiction";
+
+        private void AddAdTriggerCount(bool interstitial)
         {
+            EnsureAdCountDate();
+
+            string countKey = interstitial ? InterstitialAdCountKey : RewardedAdCountKey;
+            SetInt(countKey, GetInt(countKey) + 1);
+            Save();
+        }
+
+        private void RecordRewardedAdCompletion()
+        {
+            EnsureAdCountDate();
+            int completed = GetInt(RewardedAdCompletedCountKey) + 1;
+            SetInt(RewardedAdCompletedCountKey, completed);
+            Save();
+
+            if (completed % 3 == 0)
+                ReportGdtEvent(GameAddictionEvent).Forget();
+        }
+
+        public void RecordRewardedAdTrigger()
+        {
+            AddAdTriggerCount(false);
+        }
+
+        public void RecordInterstitialAdTrigger()
+        {
+            AddAdTriggerCount(true);
+        }
+
+        public int GetRewardedAdTriggerCount()
+        {
+            EnsureAdCountDate();
+            return GetInt(RewardedAdCountKey);
+        }
+
+        public int GetRewardedAdCompletedCount()
+        {
+            EnsureAdCountDate();
+            return GetInt(RewardedAdCompletedCountKey);
+        }
+
+        public int GetInterstitialAdTriggerCount()
+        {
+            EnsureAdCountDate();
+            return GetInt(InterstitialAdCountKey);
+        }
+
+        private void EnsureAdCountDate()
+        {
+            string today = DateTime.Now.ToString("yyyyMMdd");
+            if (GetString(AdCountDateKey) == today) return;
+            SetString(AdCountDateKey, today);
+            SetInt(RewardedAdCountKey, 0);
+            SetInt(RewardedAdCompletedCountKey, 0);
+            SetInt(InterstitialAdCountKey, 0);
+            Save();
+        }
+
+        private bool requireAdCompletion;
+
+        public void ShowAd(Action _complete, Action _fail = null, bool requireCompletedView = false)
+        {
+            if (AdVip && !requireCompletedView)
+            {
+                _complete?.Invoke();
+                return;
+            }
+
+            requireAdCompletion = requireCompletedView;
             complete = _complete;
             fail = _fail;
+            InitRewardedAd(string.IsNullOrEmpty(remoteRewardedId)
+                ? AppSetting.Instance.RewardedVideoAdId : remoteRewardedId);
+            if (ad1 == null)
+            {
+                fail?.Invoke();
+                return;
+            }
+            RecordRewardedAdTrigger();
             ad1.Show();
             SendWatchAdStatistics(true).ContinueWith(msg =>
             {
@@ -411,89 +819,54 @@ namespace PaoPao
                 Log.Debug("navigate to scene fail: ", code, msg);
             });
         }
-        public float adIntervalSecond = 30; // 30秒间隔
+        public float adIntervalSecond = 31; // 30秒间隔
         public float lastInterstitialAdTime = 0;
 
         public bool IsSvip()
         {
-            return string.IsNullOrEmpty(SVip) == false;
+            return Game.GetInt(Game.VersionAd, 0) == 1;
+            // return string.IsNullOrEmpty(SVip) == false;
         }
         // 创建插屏广告
         public async UniTask ShowInterstitialAd()
         {
+            if (AdVip || visibleAdTestPanels > 0)
+            {
+                return;
+            }
+
+
             if ((Time.unscaledTime - Game.Scene.lastInterstitialAdTime) < Game.Scene.adIntervalSecond)
             {
                 NoticeTextPanel.SetText($"插屏广告间隔时间还有:{(int)(Game.Scene.adIntervalSecond - (Time.unscaledTime - Game.Scene.lastInterstitialAdTime))}秒");
                 return;
             }
-            Game.Scene.adIntervalSecond = 60;//第二次要强制60秒
+            Game.Scene.adIntervalSecond = 61;//第二次要强制60秒
             Game.Scene.lastInterstitialAdTime = Time.unscaledTime; // 更新上次显示时间
+            RecordInterstitialAdTrigger();
 
-            UniTaskCompletionSource tcs = new UniTaskCompletionSource();
-            try
+            showInterstitialWhenLoaded = true;
+            InitInterstitialAd(string.IsNullOrEmpty(remoteInterstitialId)
+                ? AppSetting.Instance.InterstitialAdId : remoteInterstitialId);
+            if (interstitialLoaded)
             {
-                // 获取插屏广告ID
-                string interstitialAdId = AppSetting.Instance.InterstitialAdId;
-
-                if (string.IsNullOrEmpty(interstitialAdId))
-                {
-                    Log.Error("插屏广告ID未配置");
-                    return;
-                }
-
-                // 如果已有插屏广告实例，先销毁
-                if (interstitialAd != null)
-                {
-                    interstitialAd.Destroy();
-                    interstitialAd = null;
-                }
-
-                // 创建插屏广告参数
-                var param = new TTSDK.CreateInterstitialAdParam
-                {
-                    InterstitialAdId = interstitialAdId
-                };
-
-                // 创建插屏广告
-                interstitialAd = TTSDK.TT.CreateInterstitialAd(param);
-
-                // 设置事件监听
-                interstitialAd.OnLoad += () =>
-                {
-                    interstitialAd.Show();
-                    Log.Debug("插屏广告加载成功");
-                    tcs.TrySetResult();
-                };
-
-                interstitialAd.OnError += (errorCode, errorMessage) =>
-                {
-                    Log.Error($"插屏广告加载失败: {errorCode} - {errorMessage}");
-                    tcs.TrySetException(new Exception(errorMessage));
-                };
-
-                interstitialAd.OnClose += () =>
-                {
-                    Log.Debug("插屏广告被关闭");
-
-                };
-                await tcs.Task;
-
-                Log.Debug("插屏广告已创建并准备就绪");
+                showInterstitialWhenLoaded = false;
+                interstitialAd.Show();
             }
-            catch (System.Exception e)
-            {
-                Log.Error($"创建插屏广告时出错: {e.Message}");
-            }
+            await UniTask.CompletedTask;
         }
         private async UniTask<string> SendWatchAdStatistics(bool isClick, bool isAbort = false, bool pullFail = false)
         {
+            return null;//正常返回
+
             try
             {
                 //这个会让没登录的人看不了广告,是否需要接入?
                 if (string.IsNullOrEmpty(OpenId))
                 {
                     Log.Debug("检查到openid是空的,进行登录操作");
-                    bool result = await Login();
+                    // bool result = await Login();
+                    bool result = await Login2();
                     if (!result)
                     {
                         return "广告请求失败";
@@ -582,6 +955,47 @@ namespace PaoPao
         public static void DeleteKey(string dataName)
         {
             TTSDK.TT.PlayerPrefs.DeleteKey(dataName);
+        }
+
+
+        //【绑定UI按钮 OnClick】必须由用户点击触发！
+        public void AddDesktop(Action _complete, Action _fail = null)
+        {
+            // 先查询是否已经添加过桌面图标
+            TTSDK.TT.CheckShortcut((bool isExist) =>
+            {
+                Debug.Log("桌面快捷方式是否已存在：" + isExist);
+                if (isExist)
+                {
+                    Debug.Log("已经添加到桌面，无需重复调用");
+                    return;
+                }
+                // 唤起添加桌面弹窗
+                TTSDK.TT.AddShortcut((bool success) =>
+                {
+                    if (success)
+                    {
+                        Debug.Log("✅ 添加桌面快捷方式成功");
+                        // 这里可以发放奖励
+                        _complete?.Invoke();
+                    }
+                    else
+                    {
+                        _fail?.Invoke();
+                        Debug.Log("❌ 添加失败：用户拒绝 / 系统不支持 / IOS不支持");
+                    }
+                });
+            });
+        }
+
+        //UI按钮绑定点击事件，必须【用户主动点击触发】，不能自动调用！
+        public void OnShare()
+        {
+            JsonData shareJson = new JsonData();
+            shareJson["title"] = "让你的朋友一起来吞噬一切吧";
+            //拉起分享面板
+            TTSDK.TT.ShareAppMessage(shareJson);
+
         }
     }
 

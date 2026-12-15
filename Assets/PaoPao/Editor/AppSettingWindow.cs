@@ -16,7 +16,6 @@ public class AppSettingWindow : EditorWindow
 
     private void OnEnable()
     {
-        AppSettingEditor.CreateAllAppIdFolders();
         LoadAppSetting();
     }
 

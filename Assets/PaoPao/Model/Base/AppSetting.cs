@@ -113,5 +113,6 @@ namespace PaoPao
             }
         }
 
+        public string ShareTemplateId { get; set; }
     }
 }

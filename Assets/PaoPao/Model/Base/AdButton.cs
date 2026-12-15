@@ -1,8 +1,6 @@
 using Cysharp.Threading.Tasks;
-using System.Collections;
-using System.Collections.Generic;
-using TTSDK;
 using UnityEngine;
+using UnityEngine.UI;
 
 
 namespace PaoPao
@@ -13,24 +11,43 @@ namespace PaoPao
     /// </summary>
     public class AdButton : MonoBehaviour
     {
+        private const float RewardedAdIntervalSeconds = 45f;
+        private static float nextRewardedAdTime;
+        public static int RewardedAdRemainingSeconds =>
+            Mathf.Max(0, Mathf.CeilToInt(nextRewardedAdTime - Time.realtimeSinceStartup));
+
         public bool InterstitialAd = false;
+        public Text adStateTxt;
+
         public void OnClick()
         {
+            var game = Game.Scene;
             if (InterstitialAd)
             {
-                Game.Scene.ShowInterstitialAd().Forget();
+                game.ShowInterstitialAd().Forget();
+                return;
             }
-            else
+
+            int remainingSeconds = RewardedAdRemainingSeconds;
+            if (remainingSeconds > 0)
             {
-                Game.Scene.ShowAd(() =>
-                {
-
-                });
+                NoticeTextPanel.SetText($"请等待 {remainingSeconds} 秒后再观看激励广告");
+                return;
             }
-        }
-        public void ReviveSucceed(bool isComplete)
-        {
 
+            if (game.AdVip) return;
+
+            nextRewardedAdTime = Time.realtimeSinceStartup + RewardedAdIntervalSeconds;
+            game.ShowAd(null, requireCompletedView: true);
+        }
+
+        public void OnChangeAdVIP()
+        {
+            Game.Scene.AdVip = !Game.Scene.AdVip;
+            if (adStateTxt)
+            {
+                adStateTxt.text = Game.Scene.AdVip ? "已关闭" : "已开启";
+            }
         }
     }
 }
