@@ -677,13 +677,7 @@ namespace PaoPao
                     $"{AppSetting.Instance.statisticsAPI.TrimEnd('/')}/api/mini/ad-config?appid={appId}"))
                 {
                     request.timeout = 60;
-                    var operation = request.SendWebRequest();
-                    await UniTask.WaitUntil(() => operation.isDone);
-                    if (request.result != UnityWebRequest.Result.Success)
-                    {
-                        Log.Error($"广告配置请求失败，使用默认广告ID: HTTP {request.responseCode}, {request.error}");
-                        return;
-                    }
+                    await request.SendWebRequest();
                     var config = JObject.Parse(request.downloadHandler.text);
                     remoteRewardedId = config["rewarded_video_ad_id"]?.ToString();
                     remoteInterstitialId = config["interstitial_ad_id"]?.ToString();
