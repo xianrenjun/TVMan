@@ -7,7 +7,7 @@ namespace PaoPao
 {
     public class TakeScreenshot
     {
-        [MenuItem("PaoPao/Take Screenshot %#k")] // Ctrl+Shift+K 快捷键
+        [MenuItem("PaoPao/Take Screenshot _F12")] // F12 快捷键
         public static void Run()
         {
             // 创建保存路径

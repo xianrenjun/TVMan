@@ -188,7 +188,7 @@ public class AppSettingEditor : Editor
 
         Debug.Log($"ReplaceRes Start. AppIdFolder: {appIdFolder}, DefaultFolder: {defaultFolder}");
 
-        bool isChanged = false;
+        var replacedAssetPaths = new HashSet<string>();
 
         if (appSetting.replaceRes != null)
         {
@@ -227,7 +227,7 @@ public class AppSettingEditor : Editor
                     {
                         File.Copy(fullSourcePath, fullTargetPath, true);
                         Debug.Log($"Replaced file content: {targetAssetPath} with content from {sourceAssetPath}");
-                        isChanged = true;
+                        replacedAssetPaths.Add(targetAssetPath);
                     }
                     catch (System.Exception e)
                     {
@@ -241,10 +241,24 @@ public class AppSettingEditor : Editor
             }
         }
 
-        if (isChanged)
+        if (replacedAssetPaths.Count > 0)
         {
+            // 文件覆盖后逐张强制导入，避免仅 Refresh 时继续使用旧的贴图缓存。
+            foreach (string assetPath in replacedAssetPaths)
+            {
+                try
+                {
+                    AssetDatabase.ImportAsset(assetPath,
+                        ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogError($"Failed to reimport replaced texture {assetPath}: {e.Message}");
+                }
+            }
             AssetDatabase.Refresh();
-            Debug.Log("ReplaceRes complete. Assets refreshed.");
+            UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
+            Debug.Log($"ReplaceRes complete. Reimported {replacedAssetPaths.Count} replaced textures and refreshed assets.");
         }
     }
 
