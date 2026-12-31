@@ -13,8 +13,8 @@ namespace PaoPao
     {
         private const float RewardedAdIntervalSeconds = 45f;
         private static float nextRewardedAdTime;
-        public static int RewardedAdRemainingSeconds =>
-            Mathf.Max(0, Mathf.CeilToInt(nextRewardedAdTime - Time.realtimeSinceStartup));
+        public static int RewardedAdRemainingSeconds => 0;
+          //  Mathf.Max(0, Mathf.CeilToInt(nextRewardedAdTime - Time.realtimeSinceStartup));
 
         public bool InterstitialAd = false;
         public Text adStateTxt;
@@ -28,12 +28,13 @@ namespace PaoPao
                 return;
             }
 
-            int remainingSeconds = RewardedAdRemainingSeconds;
-            if (remainingSeconds > 0)
-            {
-                NoticeTextPanel.SetText($"请等待 {remainingSeconds} 秒后再观看激励广告");
-                return;
-            }
+            //暂时不要限制
+            //int remainingSeconds = RewardedAdRemainingSeconds;
+            //if (remainingSeconds > 0)
+            //{
+            //    NoticeTextPanel.SetText($"请等待 {remainingSeconds} 秒后再观看激励广告");
+            //    return;
+            //}
 
             if (game.AdVip) return;
 

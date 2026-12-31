@@ -1,9 +1,9 @@
 {
   "appid": "tt6fbe1903f1c6a6de07",
-  "projectname": "Toilet Fight: Police vs Zombie",
+  "projectname": "医院保卫战",
   "unity": {
     "build": {
-      "webgl": "E:\\TVMan\\Build\\webgl_package-20261209_174233.zip",
+      "webgl": "E:\\TVMan\\Build\\webgl_package-20261225_123327.zip",
       "native": {
         "il2cpp": "",
         "apk": "",

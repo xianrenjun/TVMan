@@ -6865,6 +6865,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: AdTestPanel
       objectReference: {fileID: 0}
+    - target: {fileID: 5147891737299509302, guid: de7755bcad51d5d40a0c6b6626de0691, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
