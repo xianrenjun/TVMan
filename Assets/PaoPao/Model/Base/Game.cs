@@ -765,11 +765,11 @@ namespace PaoPao
 
         public void ShowAd(Action _complete, Action _fail = null, bool requireCompletedView = false)
         {
-            if (adNoOpen)
-            {
-                NoticeTextPanel.SetText("广告暂未开通");
-                return;
-            }
+            //if (adNoOpen)
+            //{
+            //    NoticeTextPanel.SetText("广告暂未开通");
+            //    return;
+            //}
             if (AdVip && !requireCompletedView)
             {
                 _complete?.Invoke();
